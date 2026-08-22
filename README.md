@@ -12,6 +12,13 @@ notices, reads the stack trace, prices a replacement instance, and
 relaunches by hand. This automates that cycle: classify the failure, price
 real alternatives, apply the fix, and remember it for next time.
 
+Standard reliability tooling covers the failures a human already
+anticipated: Kubernetes restarts a crashed pod on the same spec, job
+schedulers retry against a pre-declared fallback tier. Both require someone
+to have written the right config in advance. This targets the long tail -
+failures nobody pre-configured a fallback for - by reading the actual error
+at runtime and reasoning about a fix from live data instead.
+
 ## Architecture
 
 ```mermaid
