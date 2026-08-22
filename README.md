@@ -145,6 +145,16 @@ first:
 Without installing: `python3 agent/cli.py heal` (etc.) works the same way
 from the repo root.
 
+`selfheal heal`/`predict`/`fleet` run a fixed, controlled scenario
+(`demo/train_job.py`) on purpose - it's a reproducible demo, not a
+production job runner, and the "upgrade" is simulated (the demo script
+re-runs itself pretending to have more VRAM; nothing here actually
+provisions a real instance on RunPod today). The diagnosis and planning
+underneath aren't fixtures, though: `classify_failure`, `plan_upgrade`, and
+the MCP tools below take real, arbitrary input and return a genuine result
+against live RunPod pricing - clone this and call them on your own error
+text and you get a real answer, not the canned demo.
+
 ### For other agents: MCP server
 
 `agent/mcp_server.py` exposes diagnosis, planning, offer-listing,
