@@ -134,6 +134,14 @@ selfheal predict           # proactive: stream telemetry, heal before the crash
 selfheal fleet --jobs 3    # watch several jobs concurrently
 ```
 
+After step 3 (credentials set up once), every future run is one line from
+any directory, any fresh shell, no venv activation or env export needed
+first:
+
+```bash
+~/hackathon-selfheal-agent/run.sh heal
+```
+
 Without installing: `python3 agent/cli.py heal` (etc.) works the same way
 from the repo root.
 
