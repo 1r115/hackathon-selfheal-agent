@@ -21,6 +21,8 @@ def main():
     subparsers = parser.add_subparsers(dest="mode", required=True)
     subparsers.add_parser("heal", help="Reactive: run the job, heal on crash.")
     subparsers.add_parser("predict", help="Proactive: stream telemetry, heal before the crash.")
+    fleet_parser = subparsers.add_parser("fleet", help="Watch multiple jobs concurrently.")
+    fleet_parser.add_argument("--jobs", type=int, default=3, help="Number of concurrent jobs to watch.")
 
     args = parser.parse_args()
 
@@ -30,6 +32,9 @@ def main():
     elif args.mode == "predict":
         from predictive_orchestrator import heal_predictively
         heal_predictively()
+    elif args.mode == "fleet":
+        from fleet import heal_fleet
+        heal_fleet(n_jobs=args.jobs)
 
 
 if __name__ == "__main__":
