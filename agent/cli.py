@@ -8,9 +8,10 @@ Both modes share the same Gemma/Gemini/RunPod/policy/memory machinery —
 this is one tool with two modes, not two different tools.
 """
 import argparse
+import os
 import sys
 
-sys.path.insert(0, "agent")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
 def main():

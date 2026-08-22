@@ -13,11 +13,13 @@ much bigger change for the same practical result — threads give real
 concurrency here without touching any of the already-working reactive or
 predictive orchestrators.
 """
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-sys.path.insert(0, "agent")
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO_ROOT, "agent"))
 
 from prefilter import classify_fast  # noqa: E402
 from gemma_classifier import classify_failure  # noqa: E402
@@ -30,7 +32,7 @@ STARTING_VRAM_GB = 16
 
 def _run_job(vram_gb: int) -> tuple[int, str]:
     result = subprocess.run(
-        [sys.executable, "demo/train_job.py", "--gpu-vram-gb", str(vram_gb)],
+        [sys.executable, os.path.join(REPO_ROOT, "demo", "train_job.py"), "--gpu-vram-gb", str(vram_gb)],
         capture_output=True, text=True,
     )
     return result.returncode, (result.stdout + "\n" + result.stderr)

@@ -14,11 +14,13 @@ reactive demo if this one doesn't pan out.
 
 Run from the repo root:  python agent/predictive_orchestrator.py
 """
+import os
 import subprocess
 import sys
 import time
 
-sys.path.insert(0, "agent")
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO_ROOT, "agent"))
 
 from predictor import parse_reading, predict_oom  # noqa: E402
 from gemini_planner import plan_upgrade  # noqa: E402
@@ -32,7 +34,7 @@ def stream_and_predict(vram_gb: float):
     ('crashed', log_text) if it actually failed, ('predicted', prediction)
     if we killed it proactively, or ('succeeded', None)."""
     proc = subprocess.Popen(
-        [sys.executable, "demo/streaming_job.py", "--gpu-vram-gb", str(vram_gb)],
+        [sys.executable, os.path.join(REPO_ROOT, "demo", "streaming_job.py"), "--gpu-vram-gb", str(vram_gb)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
     )
 

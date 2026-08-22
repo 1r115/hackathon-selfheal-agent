@@ -16,11 +16,13 @@ per-decision checkpoint, and not unbounded spending either.
 
 Run from the repo root:  python agent/orchestrator.py
 """
+import os
 import subprocess
 import sys
 import time
 
-sys.path.insert(0, "agent")
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO_ROOT, "agent"))
 
 from prefilter import classify_fast  # noqa: E402
 from gemma_classifier import classify_failure  # noqa: E402
@@ -34,7 +36,7 @@ STARTING_VRAM_GB = 16
 
 def run_job(vram_gb: int) -> tuple[int, str]:
     result = subprocess.run(
-        [sys.executable, "demo/train_job.py", "--gpu-vram-gb", str(vram_gb)],
+        [sys.executable, os.path.join(REPO_ROOT, "demo", "train_job.py"), "--gpu-vram-gb", str(vram_gb)],
         capture_output=True, text=True,
     )
     print(result.stdout, end="")

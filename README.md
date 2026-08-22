@@ -113,9 +113,9 @@ brew install ollama
 brew services start ollama
 ollama pull gemma4:e2b
 
-# 2. Python deps
+# 2. Install (installs deps + a `selfheal` command, usable from anywhere)
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e .
 
 # 3. Credentials
 cp .env.example .env
@@ -127,9 +127,25 @@ export $(cat .env | grep -v '^#' | xargs)
 # 4. (optional) install the ntfy app and subscribe to your NTFY_TOPIC to see
 #    phone approval requests: https://ntfy.sh/app
 
-# 5. Run the demo
-python3 agent/cli.py heal      # reactive: run to completion, heal on crash
-python3 agent/cli.py predict   # proactive: stream telemetry, heal before the crash
+# 5. Run the demo — works from any directory once installed
+selfheal heal              # reactive: run to completion, heal on crash
+selfheal predict           # proactive: stream telemetry, heal before the crash
+selfheal fleet --jobs 3    # watch several jobs concurrently
+```
+
+Prefer not to install it? `python3 agent/cli.py heal` (etc.) works the same way, just from the repo root.
+
+### Using it as a library
+
+Nothing is locked behind the CLI — every piece is an importable function:
+
+```python
+from agent.gemma_classifier import classify_failure
+from agent.gemini_planner import plan_upgrade
+from agent.orchestrator import heal_loop
+
+classification = classify_failure(some_log_text)
+plan = plan_upgrade(classification)
 ```
 
 ## What you'll see
