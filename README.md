@@ -91,7 +91,7 @@ was about to plateau rather than actually breach can produce a false
 positive near the edge of the prediction window. That's a genuine, worth-
 naming tradeoff of trend-based prediction, not a bug being hidden.
 
-Run it the same way: `python agent/predictive_orchestrator.py`
+Run it via the CLI: `python agent/cli.py predict`
 
 ## Why Gemini + Gemma, not just one
 
@@ -128,7 +128,8 @@ export $(cat .env | grep -v '^#' | xargs)
 #    phone approval requests: https://ntfy.sh/app
 
 # 5. Run the demo
-python3 agent/orchestrator.py
+python3 agent/cli.py heal      # reactive: run to completion, heal on crash
+python3 agent/cli.py predict   # proactive: stream telemetry, heal before the crash
 ```
 
 ## What you'll see
