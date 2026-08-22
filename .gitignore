@@ -2,4 +2,4 @@
 __pycache__/
 *.pyc
 .env
-agent/incident_memory.json
+agent/incident_memory.db

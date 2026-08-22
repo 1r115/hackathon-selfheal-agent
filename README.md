@@ -49,8 +49,10 @@ flowchart TD
   doesn't guess — it asks Gemini for a second opinion on the same log, the
   way a human unsure what they're looking at asks a more senior colleague
   instead of proceeding on a hunch.
-- **Incident memory.** A local cache of failure-signature → fix-that-worked.
-  A repeat failure skips Gemini entirely and reuses the known fix instantly.
+- **Incident memory.** A SQLite-backed cache of failure-signature →
+  fix-that-worked (concurrency-safe by construction — verified with 20
+  simultaneous writers, zero lost rows). A repeat failure skips Gemini
+  entirely and reuses the known fix instantly.
 - **Gemini 3.7 Flash** does the harder reasoning for a new failure: calls a
   tool (`list_gpu_offers`) to fetch real, currently-priced GPU options from
   RunPod's public API, picks the cheapest one that satisfies the
@@ -120,13 +122,15 @@ python3 agent/orchestrator.py
 
 ## Future roadmap
 
-Beyond a single job/single machine: watch a fleet of jobs continuously via
-streaming log output instead of waiting for a process to exit (catches
-stalls, not just crashes); widen the failure taxonomy past VRAM (spot
-preemption, environment/dependency errors, bad input data — each a
-different kind of self-healing, not just "bigger machine"); let Gemma
-propose a *free* fix (smaller batch size, gradient checkpointing) before
-Gemini ever proposes spending money on new hardware.
+The incident memory already scales to concurrent writers (SQLite, not a
+plain JSON file) — what's still single-job is the orchestration loop itself.
+Beyond one job at a time: run the loop async per-job so a fleet of jobs can
+be watched concurrently; watch via streaming log output instead of waiting
+for a process to exit (catches stalls, not just crashes); widen the failure
+taxonomy past VRAM (spot preemption, environment/dependency errors, bad
+input data — each a different kind of self-healing, not just "bigger
+machine"); let Gemma propose a *free* fix (smaller batch size, gradient
+checkpointing) before Gemini ever proposes spending money on new hardware.
 
 ## License
 

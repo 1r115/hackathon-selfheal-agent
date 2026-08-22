@@ -1,0 +1,14 @@
+{
+  "vram:30gb": {
+    "plan": {
+      "needs_upgrade": true,
+      "selected_offer_id": "NVIDIA RTX A6000",
+      "selected_offer_name": "RTX A6000",
+      "vram_gb": 48,
+      "price_per_hr_usd": 0.79,
+      "reasoning": "The job encountered a CUDA out of memory error requiring at least 26 GB of VRAM. The RTX A6000 satisfies this requirement with 48 GB VRAM and is the cheapest available option at $0.79/hr.",
+      "requires_human_approval": true
+    },
+    "learned_at": 1787406251.083327
+  }
+}
