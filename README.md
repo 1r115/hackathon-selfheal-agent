@@ -19,6 +19,22 @@ to have written the right config in advance. This targets the long tail -
 failures nobody pre-configured a fallback for - by reading the actual error
 at runtime and reasoning about a fix from live data instead.
 
+## How this differs
+
+| | Config required in advance | Reacts to | Fix source |
+|---|---|---|---|
+| Kubernetes restart | Yes - same pod spec | Crash (any cause) | None - just restarts |
+| Job scheduler retry (SLURM etc.) | Yes - fallback tier per job | Crash (any cause) | Pre-declared list |
+| Cloud autoscaler | Yes - scaling policy | Load, not failure type | Pre-declared instance range |
+| On-call page (PagerDuty etc.) | No | Alert rule match | A human |
+| This agent | No | The actual error text | Live pricing data, reasoned per-failure |
+
+The distinction is diagnosis. Restart-and-retry tools run a fixed playbook
+regardless of cause. This reads the failure, decides whether more hardware
+actually fixes it, and picks a specific answer from real-time options -
+work a human would otherwise do by hand for every case nobody wrote a
+playbook for.
+
 ## Architecture
 
 ```mermaid
