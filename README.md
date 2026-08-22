@@ -1,21 +1,16 @@
 # Self-Healing Compute Agent
 
-A job fails because its GPU doesn't have enough VRAM. Instead of a human
-digging through logs, shopping for a bigger instance, and relaunching by
-hand, this agent does it - triages locally, escalates when unsure, plans a
-fix using real live GPU pricing, remembers what worked, and only stops for a
-human when it's about to spend money.
+A job fails from insufficient GPU memory. This agent triages the failure
+locally, plans a fix using live GPU pricing, and heals automatically inside
+a preset budget - escalating to a human only when a fix would cost more
+than approved.
 
 ## Problem
 
-Debugging a resource failure (OOM, wrong GPU class, insufficient VRAM) and
-picking a replacement instance is repetitive, log-format-dependent, and
-usually done by a human staring at a stack trace and a cloud pricing page -
-made worse by the fact that nobody's watching a job that fails overnight or
-while you're away. It's exactly the "terminal debugging / automated
-infrastructure operator" pattern: tedious for a human to babysit, tractable
-for an agent that can reliably tell a *resource* failure from an ordinary
-*code* bug and reason about which of several live options actually fixes it.
+A GPU job that fails overnight or unattended stays failed until someone
+notices, reads the stack trace, prices a replacement instance, and
+relaunches by hand. This automates that cycle: classify the failure, price
+real alternatives, apply the fix, and remember it for next time.
 
 ## Architecture
 
@@ -44,66 +39,49 @@ flowchart TD
   RERUN -- fails again --> A
 ```
 
-- **Classical ML pre-filter.** A tiny TF-IDF + logistic regression model
-  (`agent/train_prefilter.py`) handles lexically obvious cases - "CUDA out
-  of memory", "failed to allocate" - instantly, with zero LLM calls. Not
-  every failure needs an LLM to classify; this one's just efficient.
+- **Classical ML pre-filter.** TF-IDF + logistic regression
+  (`agent/train_prefilter.py`) classifies lexically obvious cases - "CUDA
+  out of memory", "failed to allocate" - instantly, with no LLM call.
 - **Gemma 4** runs locally (Ollama, `gemma4:e2b`) on the same machine as the
-  failed job when the pre-filter isn't confident - fast, private triage on
-  raw log/stderr text, no data leaves the machine for this step.
-- **Confidence-based escalation.** When Gemma isn't confident, the agent
-  doesn't guess - it asks Gemini for a second opinion on the same log, the
-  way a human unsure what they're looking at asks a more senior colleague
-  instead of proceeding on a hunch.
-- **Incident memory.** A SQLite-backed cache of failure-signature →
-  fix-that-worked (concurrency-safe by construction - verified with 20
-  simultaneous writers, zero lost rows). A repeat failure skips Gemini
-  entirely and reuses the known fix instantly.
-- **Gemini 3.7 Flash** does the harder reasoning for a new failure: calls a
-  tool (`list_gpu_offers`) to fetch real, currently-priced GPU options from
-  RunPod's public API, picks the cheapest one that satisfies the
-  requirement, and returns a structured plan.
-- **Bounded autonomy, not per-action approval.** A human sets a policy once
-  up front (max $/hr, max auto-heals per job - `agent/policy.py`). Inside
-  that policy the agent heals fully autonomously, no prompt. Outside it, it
-  pushes a real phone notification (ntfy) with a tappable Approve button the
-  agent's own poll loop picks up, falling back to a terminal prompt if
+  job when the pre-filter isn't confident. Triage happens on-device; no log
+  data leaves the machine for this step.
+- **Confidence-based escalation.** Low-confidence Gemma output gets a
+  second pass from Gemini before the agent acts on it.
+- **Incident memory.** SQLite-backed cache of failure signature to fix
+  (concurrency-safe, verified with 20 simultaneous writers). A repeat
+  failure skips the LLM cascade and reuses the known fix.
+- **Gemini 3.7 Flash** plans new fixes: calls `list_gpu_offers` against
+  RunPod's live pricing, picks the cheapest match, returns a structured
+  plan.
+- **Bounded autonomy.** A policy set once up front (max $/hr, max
+  auto-heals per job - `agent/policy.py`) governs every fix. Inside policy,
+  the agent heals with no prompt. Outside it, a phone push notification
+  (ntfy) with an Approve action fires, falling back to a terminal prompt if
   nothing comes back in time.
-- **Streamed incident postmortem.** Once healed, Gemini writes a short
-  writeup of what broke and what fixed it, streamed live token-by-token -
-  not a blocking wait for a full response.
+- **Streamed postmortem.** After a successful heal, Gemini writes a short
+  incident summary, streamed token-by-token.
 
-## Predictive mode (experimental)
+## Predictive mode
 
-`agent/predictive_orchestrator.py` is a second, separate entry point that
-heals **before** the crash instead of after it. Instead of running the job
-to completion, it streams live memory telemetry
-(`demo/streaming_job.py`) and fits a linear trend to the last few readings
-(`agent/predictor.py`) - if the trend says VRAM will be exceeded within the
-next couple of seconds, it kills the job proactively and starts the same
-Gemini planning flow, using the *predicted* requirement rather than a crash
-message that never happened.
+`agent/predictive_orchestrator.py` acts before the crash instead of after
+it. It streams live memory telemetry (`demo/streaming_job.py`) and fits a
+linear trend to recent readings (`agent/predictor.py`); if the trend
+crosses the VRAM limit within a short window, it kills the job and starts
+the same planning flow using the predicted requirement.
 
-This is real, if simple, predictive statistics (trend extrapolation), not
-just a keyword rule reacting to an error string - and it's honest about its
-own failure mode: a linear model assumes the trend continues, so a job that
-was about to plateau rather than actually breach can produce a false
-positive near the edge of the prediction window. That's a genuine, worth-
-naming tradeoff of trend-based prediction, not a bug being hidden.
+Trend extrapolation assumes the trend continues. A job about to plateau
+rather than actually breach can trigger a false positive near the edge of
+the prediction window - a known limitation of the method.
 
-Run it via the CLI: `python agent/cli.py predict`
+Run via the CLI: `selfheal predict`
 
-## Why Gemini + Gemma, not just one
+## Why Gemini + Gemma
 
-The steps have genuinely different requirements. Local triage needs to be
-fast, run on arbitrary/private log data, and doesn't need much reasoning
-depth - a good fit for a small local model. Picking the best of several live
-GPU offers against a cost objective, giving a second opinion when the local
-model is unsure, and writing a coherent postmortem are harder reasoning
-tasks better suited to a larger cloud model. This isn't an arbitrary split -
-it's cloud reasoning and tool use where that's the right tool, local/private
-execution where that's the right tool, escalating between them exactly when
-a human would.
+Local triage needs speed and data privacy - a small local model covers it.
+Comparing live offers against a cost objective, giving a second opinion,
+and writing a postmortem need deeper reasoning - Gemini handles those.
+Each model sits where its tradeoffs fit: cloud reasoning and tool use on
+one side, local and private execution on the other.
 
 ## Setup
 
@@ -127,17 +105,18 @@ export $(cat .env | grep -v '^#' | xargs)
 # 4. (optional) install the ntfy app and subscribe to your NTFY_TOPIC to see
 #    phone approval requests: https://ntfy.sh/app
 
-# 5. Run the demo - works from any directory once installed
+# 5. Run
 selfheal heal              # reactive: run to completion, heal on crash
 selfheal predict           # proactive: stream telemetry, heal before the crash
 selfheal fleet --jobs 3    # watch several jobs concurrently
 ```
 
-Prefer not to install it? `python3 agent/cli.py heal` (etc.) works the same way, just from the repo root.
+Without installing: `python3 agent/cli.py heal` (etc.) works the same way
+from the repo root.
 
-### Using it as a library
+### As a library
 
-Nothing is locked behind the CLI - every piece is an importable function:
+Every piece is an importable function, usable outside the CLI:
 
 ```python
 from agent.gemma_classifier import classify_failure
@@ -151,29 +130,29 @@ plan = plan_upgrade(classification)
 ## What you'll see
 
 1. A simulated training job runs on a 16GB instance and fails with a
-   realistic CUDA out-of-memory error (it needs 40GB).
+   CUDA out-of-memory error (it needs 40GB).
 2. Gemma (local) reads the error and confirms it's a VRAM problem.
 3. Gemini (cloud) calls the RunPod tool, sees real current GPU pricing, and
    recommends the cheapest offer with enough VRAM.
-4. If the fix is within your pre-set policy, it auto-upgrades and reruns -
-   no prompt. If it's outside policy, your phone gets a real push
-   notification with an Approve button.
+4. If the fix is within policy, it auto-upgrades and reruns with no
+   prompt. If it's outside policy, a phone push notification fires with an
+   Approve button.
 5. On success, the fix is remembered and Gemini streams a short incident
    postmortem live.
-6. Run the exact same failure again and watch step 3 disappear entirely -
-   the agent recognizes it and reuses the fix instantly.
+6. Run the same failure again - step 3 is skipped, the agent reuses the fix
+   instantly.
 
 ## Future roadmap
 
-The incident memory already scales to concurrent writers (SQLite, not a
-plain JSON file) - what's still single-job is the orchestration loop itself.
-Beyond one job at a time: run the loop async per-job so a fleet of jobs can
-be watched concurrently; merge the predictive path into the main loop as
-the default (not a separate script); widen the failure taxonomy past VRAM
-(spot preemption, environment/dependency errors, bad input data - each a
-different kind of self-healing, not just "bigger machine"); let Gemma
-propose a *free* fix (smaller batch size, gradient checkpointing) before
-Gemini ever proposes spending money on new hardware.
+The incident memory already scales to concurrent writers via SQLite - the
+orchestration loop is still single-job. Next steps:
+run the loop async per-job so a fleet can be watched concurrently by
+default; merge the predictive path into the main loop instead of a
+separate entry point; widen the failure taxonomy past VRAM (spot
+preemption, environment/dependency errors, bad input data - each needs its
+own fix, distinct from a hardware upgrade); let Gemma propose a
+free fix (smaller batch size, gradient checkpointing) before Gemini
+proposes spending money on new hardware.
 
 ## License
 
