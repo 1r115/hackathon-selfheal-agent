@@ -197,7 +197,9 @@ separate entry point; widen the failure taxonomy past VRAM (spot
 preemption, environment/dependency errors, bad input data - each needs its
 own fix, distinct from a hardware upgrade); let Gemma propose a
 free fix (smaller batch size, gradient checkpointing) before Gemini
-proposes spending money on new hardware.
+proposes spending money on new hardware; for failure classes outside this
+agent's scope, act as an MCP client and hand off to a specialized
+diagnostic tool instead of reimplementing every failure type in-house.
 
 ## License
 
