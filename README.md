@@ -137,6 +137,20 @@ selfheal fleet --jobs 3    # watch several jobs concurrently
 Without installing: `python3 agent/cli.py heal` (etc.) works the same way
 from the repo root.
 
+### For other agents: MCP server
+
+`agent/mcp_server.py` exposes diagnosis, planning, offer-listing,
+policy-checking, and incident memory as MCP tools - any MCP-compatible
+agent calls these directly, no CLI and no human typing a command:
+
+```bash
+python agent/mcp_server.py
+```
+
+Point any MCP client at it via stdio. `agent/test_mcp_client.py` is a
+verification script showing a real client connecting, discovering all five
+tools, and calling `diagnose_gpu_failure` over the protocol.
+
 ### As a library
 
 Every piece is an importable function, usable outside the CLI:
