@@ -22,6 +22,7 @@ import time
 
 sys.path.insert(0, "agent")
 
+from prefilter import classify_fast  # noqa: E402
 from gemma_classifier import classify_failure  # noqa: E402
 from gemini_planner import plan_upgrade, classify_with_gemini, stream_postmortem  # noqa: E402
 from policy import within_policy, MAX_PRICE_PER_HR_USD, MAX_AUTO_HEALS_PER_JOB  # noqa: E402
@@ -65,14 +66,19 @@ def heal_loop():
             stream_postmortem(last_classification, last_plan)
             return
 
-        print("\n=== Job failed. Gemma (local) triaging... ===")
-        classification = classify_failure(log)
-        print(classification)
-
-        if classification.get("confidence") != "high":
-            print("\nGemma isn't confident — escalating to Gemini for a second opinion...")
-            classification = classify_with_gemini(log)
+        classification = classify_fast(log)
+        if classification:
+            print("\n=== Classical pre-filter recognized this instantly (no LLM call) ===")
             print(classification)
+        else:
+            print("\n=== Job failed. Gemma (local) triaging... ===")
+            classification = classify_failure(log)
+            print(classification)
+
+            if classification.get("confidence") != "high":
+                print("\nGemma isn't confident — escalating to Gemini for a second opinion...")
+                classification = classify_with_gemini(log)
+                print(classification)
 
         if not classification.get("is_resource_failure"):
             print("\nNot a resource problem — a bigger GPU won't fix it. Stopping.")

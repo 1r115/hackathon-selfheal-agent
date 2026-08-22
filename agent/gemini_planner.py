@@ -84,8 +84,10 @@ PLAN_SCHEMA = {
 }
 
 
-def plan_upgrade(classification: dict) -> dict:
-    """Given Gemma's local classification, ask Gemini to pick a real upgrade offer."""
+MAX_FUNCTION_CALL_ROUNDS = 4
+
+
+def _plan_upgrade_once(classification: dict) -> dict:
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
     system_instruction = (
@@ -102,23 +104,28 @@ def plan_upgrade(classification: dict) -> dict:
     )
 
     contents = [types.Content(role="user", parts=[types.Part(text=user_message)])]
-
     tool = types.Tool(function_declarations=[LIST_OFFERS_DECLARATION])
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=contents,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            tools=[tool],
-        ),
-    )
 
-    # Handle one round of function calling.
-    candidate = response.candidates[0]
-    function_call_part = next(
-        (p for p in candidate.content.parts if getattr(p, "function_call", None)), None
-    )
-    if function_call_part:
+    # Loop rather than assuming exactly one function-call round — Gemini can
+    # legitimately call the tool more than once before returning a final answer.
+    for _ in range(MAX_FUNCTION_CALL_ROUNDS):
+        response = client.models.generate_content(
+            model=MODEL,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                tools=[tool],
+                response_mime_type="application/json",
+                response_schema=PLAN_SCHEMA,
+            ),
+        )
+        candidate = response.candidates[0]
+        function_call_part = next(
+            (p for p in candidate.content.parts if getattr(p, "function_call", None)), None
+        )
+        if not function_call_part:
+            return json.loads(response.text)
+
         call = function_call_part.function_call
         args = dict(call.args)
         result = list_gpu_offers(min_vram_gb=int(args.get("min_vram_gb", 0)))
@@ -132,18 +139,20 @@ def plan_upgrade(classification: dict) -> dict:
             ))],
         ))
 
-        response = client.models.generate_content(
-            model=MODEL,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                tools=[tool],
-                response_mime_type="application/json",
-                response_schema=PLAN_SCHEMA,
-            ),
-        )
+    raise RuntimeError(f"Gemini did not return a final plan after {MAX_FUNCTION_CALL_ROUNDS} tool-call rounds")
 
-    return json.loads(response.text)
+
+def plan_upgrade(classification: dict) -> dict:
+    """Given Gemma's local classification, ask Gemini to pick a real upgrade offer.
+
+    Retries once on failure — occasional API hiccups shouldn't take down a
+    live demo when the fix is just "ask again."
+    """
+    try:
+        return _plan_upgrade_once(classification)
+    except Exception as first_error:
+        print(f"[gemini_planner] plan_upgrade failed once ({first_error}), retrying...")
+        return _plan_upgrade_once(classification)
 
 
 def stream_postmortem(classification: dict, plan: dict) -> str:

@@ -21,7 +21,9 @@ for an agent that can reliably tell a *resource* failure from an ordinary
 
 ```mermaid
 flowchart TD
-  A[Job runs, fails] --> B["Gemma 4 (local, via Ollama)\nclassifies the failure"]
+  A[Job runs, fails] --> PF{"Classical ML pre-filter\n(instant, no LLM)"}
+  PF -- confident --> C
+  PF -- not confident --> B["Gemma 4 (local, via Ollama)\nclassifies the failure"]
   B -- low confidence --> B2["Gemini 3.7 Flash\nsecond opinion"]
   B2 --> C
   B -- high confidence --> C{Resource failure?}
@@ -42,9 +44,13 @@ flowchart TD
   RERUN -- fails again --> A
 ```
 
+- **Classical ML pre-filter.** A tiny TF-IDF + logistic regression model
+  (`agent/train_prefilter.py`) handles lexically obvious cases — "CUDA out
+  of memory", "failed to allocate" — instantly, with zero LLM calls. Not
+  every failure needs an LLM to classify; this one's just efficient.
 - **Gemma 4** runs locally (Ollama, `gemma4:e2b`) on the same machine as the
-  failed job — fast, private, first-pass triage on raw log/stderr text, no
-  data leaves the machine for this step.
+  failed job when the pre-filter isn't confident — fast, private triage on
+  raw log/stderr text, no data leaves the machine for this step.
 - **Confidence-based escalation.** When Gemma isn't confident, the agent
   doesn't guess — it asks Gemini for a second opinion on the same log, the
   way a human unsure what they're looking at asks a more senior colleague
@@ -66,6 +72,26 @@ flowchart TD
 - **Streamed incident postmortem.** Once healed, Gemini writes a short
   writeup of what broke and what fixed it, streamed live token-by-token —
   not a blocking wait for a full response.
+
+## Predictive mode (experimental)
+
+`agent/predictive_orchestrator.py` is a second, separate entry point that
+heals **before** the crash instead of after it. Instead of running the job
+to completion, it streams live memory telemetry
+(`demo/streaming_job.py`) and fits a linear trend to the last few readings
+(`agent/predictor.py`) — if the trend says VRAM will be exceeded within the
+next couple of seconds, it kills the job proactively and starts the same
+Gemini planning flow, using the *predicted* requirement rather than a crash
+message that never happened.
+
+This is real, if simple, predictive statistics (trend extrapolation), not
+just a keyword rule reacting to an error string — and it's honest about its
+own failure mode: a linear model assumes the trend continues, so a job that
+was about to plateau rather than actually breach can produce a false
+positive near the edge of the prediction window. That's a genuine, worth-
+naming tradeoff of trend-based prediction, not a bug being hidden.
+
+Run it the same way: `python agent/predictive_orchestrator.py`
 
 ## Why Gemini + Gemma, not just one
 
@@ -125,12 +151,12 @@ python3 agent/orchestrator.py
 The incident memory already scales to concurrent writers (SQLite, not a
 plain JSON file) — what's still single-job is the orchestration loop itself.
 Beyond one job at a time: run the loop async per-job so a fleet of jobs can
-be watched concurrently; watch via streaming log output instead of waiting
-for a process to exit (catches stalls, not just crashes); widen the failure
-taxonomy past VRAM (spot preemption, environment/dependency errors, bad
-input data — each a different kind of self-healing, not just "bigger
-machine"); let Gemma propose a *free* fix (smaller batch size, gradient
-checkpointing) before Gemini ever proposes spending money on new hardware.
+be watched concurrently; merge the predictive path into the main loop as
+the default (not a separate script); widen the failure taxonomy past VRAM
+(spot preemption, environment/dependency errors, bad input data — each a
+different kind of self-healing, not just "bigger machine"); let Gemma
+propose a *free* fix (smaller batch size, gradient checkpointing) before
+Gemini ever proposes spending money on new hardware.
 
 ## License
 
