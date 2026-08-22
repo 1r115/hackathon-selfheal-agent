@@ -96,6 +96,12 @@ Trend extrapolation assumes the trend continues. A job about to plateau
 rather than actually breach can trigger a false positive near the edge of
 the prediction window - a known limitation of the method.
 
+Prediction is the primary strategy here, not a separate mode from healing.
+If the trend doesn't catch a failure in time and the job actually crashes,
+this falls back to the same reactive diagnosis cascade `heal` uses, rather
+than stopping - prediction and reaction are one continuous loop, and the
+loop keeps watching on the upgraded resource afterward instead of ending.
+
 Run via the CLI: `selfheal predict`
 
 ## Why Gemini + Gemma
